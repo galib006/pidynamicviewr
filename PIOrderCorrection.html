@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Proforma Invoice Viewer & PDF Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', Arial, Helvetica, sans-serif;
+      background-color: #e2e8f0;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+
+    /* Main Layout Wrapper: 80% total width on large screens with fixed right summary */
+    .workspace-container {
+      width: 96%;
+      max-width: 1680px;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 1023px) {
+      .workspace-container {
+        display: flex;
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 0.75rem;
+        width: 100%;
+      }
+
+      .right-summary-panel {
+        width: 13.5rem;
+        min-width: 12.5rem;
+        flex-shrink: 0;
+        position: sticky;
+        top: 4.5rem;
+        margin: 0;
+      }
+
+      .a4-sheet {
+        flex: 1;
+        min-width: 0;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .workspace-container {
+        width: 96%;
+        padding-right: 17rem;
+      }
+
+      .right-summary-panel {
+        position: fixed;
+        top: calc(5.25rem + 50px);
+        right: 1.5%;
+        width: 16rem;
+        z-index: 30;
+      }
+    }
+
+    @media (min-width: 1440px) {
+      .workspace-container {
+        width: 94%;
+        padding-right: 17.5rem;
+      }
+
+      .right-summary-panel {
+        right: 2%;
+        width: 16.5rem;
+      }
+    }
+
+    /* Proforma Invoice Sheet Styling */
+    .a4-sheet {
+      width: 100%;
+      background: #ffffff;
+      padding: 12mm 10mm;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      border-radius: 6px;
+      color: #000000;
+    }
+
+    @media (max-width: 640px) {
+      .a4-sheet {
+        padding: 16px 12px;
+      }
+    }
+
+    /* Invoice Table Grid & Borders */
+    .pi-table {
+      width: 100%;
+      table-layout: auto;
+      border-collapse: collapse;
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    .pi-table th,
+    .pi-table td {
+      border: 1px solid #1e293b;
+      padding: 6px 6px;
+      vertical-align: middle;
+    }
+
+    .pi-table thead th {
+      background-color: #f1f5f9;
+      font-weight: 700;
+      text-align: center;
+      color: #0f172a;
+      white-space: normal;
+      line-height: 1.25;
+      font-size: 12.5px;
+    }
+
+    /* Row Highlight States */
+    .pi-row {
+      background-color: #ffffff;
+      transition: background-color 0.15s ease;
+    }
+
+    .pi-row:hover {
+      background-color: #f8fafc;
+    }
+
+    /* Green Highlight when Marked / Checked */
+    .pi-row.row-checked {
+      background-color: #bbf7d0 !important;
+      color: #052e16;
+      text-decoration: line-through;
+      text-decoration-color: #14532d;
+      text-decoration-thickness: 1.5px;
+    }
+
+    .pi-row.row-checked td {
+      background-color: #bbf7d0 !important;
+      border-color: #166534;
+      text-decoration: line-through;
+      text-decoration-color: #14532d;
+      text-decoration-thickness: 1.5px;
+    }
+
+    .pi-row.row-checked td {
+      background-color: #bbf7d0 !important;
+      border-color: #166534;
+    }
+
+    /* Custom Checkbox Styling */
+    .mark-checkbox {
+      width: 18px;
+      height: 18px;
+      accent-color: #16a34a;
+      cursor: pointer;
+      vertical-align: middle;
+    }
+
+    /* Copy Button inside Order No cell */
+    .copy-order-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 4px;
+      border-radius: 4px;
+      background-color: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(15, 23, 42, 0.25);
+      color: #1e293b;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .copy-order-btn:hover {
+      background-color: #ffffff;
+      border-color: #0f172a;
+      transform: scale(1.06);
+    }
+
+    .copy-order-btn.copied {
+      background-color: #16a34a !important;
+      border-color: #15803d !important;
+      color: #ffffff !important;
+    }
+
+    /* Print / PDF Export Rules */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+
+      body {
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .workspace-container {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+
+      .a4-sheet {
+        width: 100% !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+      }
+
+      .pi-table {
+        font-size: 9.5px !important;
+        line-height: 1.25 !important;
+      }
+
+      .pi-table th,
+      .pi-table td {
+        padding: 3px 4px !important;
+      }
+
+      .pi-row.row-checked,
+      .pi-row.row-checked td {
+        background-color: #bbf7d0 !important;
+        text-decoration: line-through !important;
+        text-decoration-color: #14532d !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .order-no-cell {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Control Toolbar (Hidden in Print / PDF) -->
+  <header class="no-print sticky top-0 z-40 bg-slate-900 text-white shadow-lg border-b border-slate-700">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- App Title & Status -->
+      <div class="flex items-center gap-3">
+        <div class="bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 p-2 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">Proforma Invoice Dynamic PDF Viewer</h1>
+          <p class="text-[11px] text-slate-400">Upload or paste API JSON to view &bull; Same Order No color-grouped &bull; Click row or checkbox to mark green</p>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Marked Rows Counter Badge -->
+        <div id="statusBadgeContainer" class="hidden sm:flex items-center gap-2 bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-xs">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+          <span class="text-slate-300">Marked:</span>
+          <strong id="markedCountBadge" class="text-emerald-300 font-bold">0 / 0</strong>
+        </div>
+
+        <!-- Upload JSON File -->
+        <label for="jsonFileInput" class="cursor-pointer inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 px-3 py-2 rounded-lg text-xs font-medium transition">
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>Upload JSON</span>
+        </label>
+        <input id="jsonFileInput" type="file" accept=".json,application/json,text/plain" class="hidden" />
+
+        <!-- Paste / Edit API JSON Modal Trigger -->
+        <button id="openJsonModalBtn" type="button" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-xs font-medium shadow transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+          </svg>
+          <span>Paste API JSON</span>
+        </button>
+
+        <!-- Undo Accidental Selection -->
+        <button id="undoMarkBtn" type="button" disabled title="Undo last mark/unmark action (Ctrl+Z)" class="hidden inline-flex items-center gap-1.5 bg-amber-600 hover:bg-amber-500 disabled:opacity-40 disabled:pointer-events-none text-white px-3 py-2 rounded-lg text-xs font-semibold shadow transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+          </svg>
+          <span>Undo</span>
+        </button>
+
+        <!-- Reset Marks -->
+        <button id="clearMarksBtn" type="button" class="hidden inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 px-3 py-2 rounded-lg text-xs font-medium transition">
+          <span>Uncheck All</span>
+        </button>
+
+        <!-- Clear Data / Return to Empty State -->
+        <button id="clearDataBtn" type="button" class="hidden inline-flex items-center gap-1.5 bg-rose-900/70 hover:bg-rose-800 text-rose-100 border border-rose-700 px-3 py-2 rounded-lg text-xs font-medium transition">
+          <span>Clear Data</span>
+        </button>
+
+        <!-- Print / Save PDF -->
+        <button id="printPdfBtn" type="button" class="hidden inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          <span>Print / Save PDF</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification Banner -->
+  <div id="toastBanner" class="no-print fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300">
+    <div id="toastContent" class="flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl text-xs font-medium text-white bg-slate-800 border border-slate-700">
+      <span id="toastMessage">Loaded API data successfully.</span>
+      <button id="toastUndoBtn" type="button" class="hidden ml-1 px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition">
+        Undo
+      </button>
+    </div>
+  </div>
+
+  <!-- Paste API JSON Modal -->
+  <div id="jsonModal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold">Paste Proforma Invoice API JSON</h2>
+          <p class="text-[11px] text-slate-400">Supports full API response containing <code class="text-emerald-300">porformainvoiceReport</code></p>
+        </div>
+        <button id="closeJsonModalBtn" type="button" class="text-slate-400 hover:text-white p-1.5 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 flex-1 overflow-y-auto space-y-3">
+        <div id="modalErrorBox" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2.5 rounded-lg"></div>
+        <textarea id="jsonTextarea" rows="15" class="w-full font-mono text-xs p-3.5 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder='Paste your JSON payload here, e.g. { "porformainvoiceReport": { ... } }'></textarea>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2">
+        <button id="cancelJsonModalBtn" type="button" class="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200 transition">
+          Cancel
+        </button>
+        <button id="applyJsonBtn" type="button" class="px-5 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow transition">
+          Render Invoice
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace Area -->
+  <main class="flex-1 py-6 px-2 sm:px-4">
+
+    <!-- Empty Initial State (Shown by default until API JSON is pasted or uploaded) -->
+    <section id="emptyStateSection" class="no-print max-w-3xl mx-auto my-6">
+      <div class="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 sm:p-8">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-base font-bold text-slate-900">No Proforma Invoice Data Loaded</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Paste your API JSON response below or upload a <code class="text-slate-700 font-semibold">.json</code> file to generate the PDF view.</p>
+            </div>
+          </div>
+
+          <label for="emptyFileInput" class="cursor-pointer inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-sm transition shrink-0">
+            <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <span>Upload JSON File</span>
+          </label>
+          <input id="emptyFileInput" type="file" accept=".json,application/json,text/plain" class="hidden" />
+        </div>
+
+        <div class="mt-5 space-y-3">
+          <label for="inlineJsonTextarea" class="block text-xs font-semibold text-slate-700">Paste API JSON Payload:</label>
+          <div id="inlineErrorBox" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2 rounded-lg"></div>
+          <textarea id="inlineJsonTextarea" rows="11" class="w-full font-mono text-xs p-3.5 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder='Paste your API response here (e.g., { "porformainvoiceReport": { ... } })...'></textarea>
+          <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <button id="inlineClearTextBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 border border-slate-200 transition">
+              Clear Text
+            </button>
+            <button id="inlineRenderBtn" type="button" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Generate Proforma Invoice</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Loaded Proforma Invoice Container (Hidden until API JSON is provided) -->
+    <div id="invoiceWrapper" class="hidden workspace-container">
+
+      <!-- Fixed Right-Side Order Summary Panel (Hidden on Print) -->
+      <aside id="orderSummarySidebar" class="no-print right-summary-panel bg-white rounded-xl shadow-xl border border-slate-300 flex flex-col">
+        <div class="px-3.5 py-2.5 bg-slate-900 text-white rounded-t-xl flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+            </svg>
+            <h2 class="text-sm font-bold tracking-wide uppercase">Order Summary</h2>
+          </div>
+          <span id="totalOrderGroupsBadge" class="text-xs font-semibold bg-slate-800 text-slate-200 px-2 py-0.5 rounded-full border border-slate-700">0 Orders</span>
+        </div>
+
+        <div class="px-3.5 py-2 bg-slate-100 border-b border-slate-200 text-xs text-slate-600 flex items-center justify-between">
+          <span>Order No &amp; Rows</span>
+          <span class="font-semibold">Total (USD)</span>
+        </div>
+
+        <!-- Per-Order Summary List (Full view without internal scrollbar) -->
+        <div id="orderSummaryList" class="p-2.5 space-y-2">
+          <!-- Populated dynamically via JS -->
+        </div>
+
+        <!-- Summary Footer Total -->
+        <div class="px-3.5 py-3 bg-slate-50 border-t border-slate-200 rounded-b-xl flex items-center justify-between text-sm">
+          <span class="font-semibold text-slate-700">All Orders (<span id="summaryTotalRowsCount">0</span> rows)</span>
+          <span class="font-extrabold text-slate-900">$<span id="summaryGrandTotalValue">0.00</span></span>
+        </div>
+      </aside>
+
+      <!-- A4 Proforma Invoice Sheet -->
+      <div id="invoiceSheet" class="a4-sheet">
+
+        <!-- Top Document Title Banner -->
+        <div class="text-center border-b-2 border-slate-900 pb-2.5 mb-3.5">
+          <h2 class="text-xl sm:text-2xl font-extrabold tracking-wider uppercase text-slate-900">PROFORMA INVOICE</h2>
+          <p id="topSubPiNo" class="text-sm sm:text-base font-bold text-slate-700 mt-0.5">CPI-TPAL-000770-2026</p>
+        </div>
+
+        <!-- Company Header & Contact Info (Text-Only Clean Layout) -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pb-3.5 mb-3.5 border-b border-slate-400">
+          <!-- Left: Company Name & Factory Address -->
+          <div class="md:col-span-7 flex flex-col justify-center">
+            <h3 id="companyTitleName" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Texas Packages &amp; Accessories Ltd.</h3>
+            <p class="text-sm text-slate-700 mt-1">Baupara, Kaultia-1703, Vim Bazar, Gazipur, Bangladesh</p>
+          </div>
+
+          <!-- Right: Company Contact & Tax Details Table -->
+          <div class="md:col-span-5 text-sm">
+            <table class="w-full border-collapse">
+              <tbody>
+                <tr>
+                  <td class="font-semibold text-slate-700 py-0.5 w-16">Tel</td>
+                  <td class="py-0.5">: <span id="companyTel">01983732045</span></td>
+                </tr>
+                <tr>
+                  <td class="font-semibold text-slate-700 py-0.5">e-mail</td>
+                  <td class="py-0.5">: <span id="companyEmail">monitoring@texaspackagesbd.com</span></td>
+                </tr>
+                <tr>
+                  <td class="font-semibold text-slate-700 py-0.5">Web</td>
+                  <td class="py-0.5">: <span id="companyWeb">https://www.texaspackagesbd.com</span></td>
+                </tr>
+                <tr>
+                  <td class="font-semibold text-slate-700 py-0.5">TIN</td>
+                  <td class="py-0.5">: <span id="companyTin">556618219065</span></td>
+                </tr>
+                <tr>
+                  <td class="font-semibold text-slate-700 py-0.5">BIN</td>
+                  <td class="py-0.5">: <span id="companyBin">000262128-1201</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Customer Addresses & PI Metadata Block -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 mb-4 text-sm">
+          <!-- Invoice To -->
+          <div class="md:col-span-4 border border-slate-800 p-3 rounded-sm">
+            <div class="font-bold text-slate-900 underline mb-1">Invoice To</div>
+            <div id="invoiceToName" class="font-bold text-slate-900 uppercase"></div>
+            <div id="invoiceToAddress" class="text-slate-800 mt-1 leading-snug"></div>
+          </div>
+
+          <!-- Delivery Address -->
+          <div class="md:col-span-4 border border-slate-800 p-3 rounded-sm">
+            <div class="font-bold text-slate-900 underline mb-1">Delivery Address</div>
+            <div id="deliveryAddressText" class="text-slate-800 leading-snug"></div>
+          </div>
+
+          <!-- PI Metadata -->
+          <div class="md:col-span-4 border border-slate-800 p-3 rounded-sm flex flex-col justify-between">
+            <table class="w-full border-collapse">
+              <tbody>
+                <tr>
+                  <td class="font-bold text-slate-800 py-0.5 w-24">Page</td>
+                  <td class="py-0.5">: 1/1</td>
+                </tr>
+                <tr>
+                  <td class="font-bold text-slate-800 py-0.5">PI NO</td>
+                  <td class="py-0.5 font-bold">: <span id="metaPiNo"></span></td>
+                </tr>
+                <tr>
+                  <td class="font-bold text-slate-800 py-0.5">Date</td>
+                  <td class="py-0.5">: <span id="metaPiDate"></span></td>
+                </tr>
+                <tr>
+                  <td class="font-bold text-slate-800 py-0.5">CS Name</td>
+                  <td class="py-0.5">: <span id="metaCsName"></span></td>
+                </tr>
+                <tr>
+                  <td class="font-bold text-slate-800 py-0.5">Buyer</td>
+                  <td class="py-0.5 font-bold">: <span id="metaBuyerName"></span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Main Proforma Invoice Line Items Table -->
+        <div class="w-full overflow-x-auto lg:overflow-x-visible">
+          <table class="pi-table" id="invoiceItemsTable">
+            <thead>
+              <tr>
+                <th>SL</th>
+                <th>Order No</th>
+                <th title="Check row to highlight green">
+                  <div class="flex flex-col items-center justify-center gap-0.5">
+                    <span>Mark</span>
+                    <input id="selectAllCheckbox" type="checkbox" class="mark-checkbox no-print" title="Mark / Unmark All Rows" />
+                  </div>
+                </th>
+                <th>Item Description</th>
+                <th>Order Details /PO</th>
+                <th>Style</th>
+                <th>Color</th>
+                <th>PO No</th>
+                <th>QTY Unit</th>
+                <th>Quantity Yds/Mtr/PC</th>
+                <th>Net Weight (KG)</th>
+                <th>G. Weight (KG)</th>
+                <th>Unit Price (USD)</th>
+                <th>Total Price (USD)</th>
+              </tr>
+            </thead>
+            <tbody id="invoiceItemsBody">
+              <!-- Rows dynamically populated from API JSON -->
+            </tbody>
+            <tfoot>
+              <tr class="bg-slate-100 font-bold text-slate-900">
+                <td colspan="4" class="text-right pr-2">Grand Total:</td>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td id="grandTotalQty" class="text-right">0</td>
+                <td></td>
+                <td class="text-right">0.00</td>
+                <td class="text-right">0.00</td>
+                <td></td>
+                <td id="grandTotalValue" class="text-right">0.00</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <!-- Amount In Words & Remarks -->
+        <div class="mt-3.5 text-sm space-y-1.5 border-b border-slate-400 pb-3">
+          <div>
+            <span class="font-bold text-slate-900">In Word:</span>
+            <span id="piInWord" class="font-semibold text-slate-800 ml-1"></span>
+          </div>
+          <div>
+            <span class="font-bold text-slate-900">Remarks:</span>
+            <span id="piRemarks" class="text-slate-800 ml-1"></span>
+          </div>
+        </div>
+
+        <!-- Terms & Conditions -->
+        <div class="mt-3 text-[13px] leading-relaxed text-slate-900">
+          <div class="font-bold underline mb-1">Term &amp; Conditions</div>
+          <ol class="list-decimal pl-5 space-y-0.5">
+            <li>IRREVOCABLE L/C AT 120 DAYS SIGHT.</li>
+            <li>PROFORMA INVOICE VALIDITY-45 DAYS FROM THE PI DATE.</li>
+            <li>DELIVERY WITHIN 10 DAYS AFTER RECEIVING OF L/C.</li>
+            <li>ORIGIN BANGLADESH.</li>
+            <li>INTEREST FOR THE ISSUANCE PERIOD AT LIBBER RATE OF OPENERS A/C.</li>
+            <li>PARTIAL SHIPMENT TO BE ALLOWED.</li>
+            <li>WE MUST NEED U/D.</li>
+            <li>
+              BANK: <span id="piBankDetails">Southeast Bank PLC. MOTIJHEEL BRANCH (ISLAMIC BANKING), DR TOWER (1ST FLOOR), 65/2/2 BOX CULVERT ROAD, PURANA PALTAN, MOTIJHEEL C/A, DHAKA-1000, BANGLADESH.</span>
+            </li>
+            <li>BANK SWIFT CODE: <span id="piSwiftCode">SEBDBDDHMIB</span></li>
+            <li>TEXAS IRC No. 260326120371420 &amp; ERC 260326210762420, BIN NO: 000262128-0103</li>
+            <li>VAT REGISTER NO: 18061013077</li>
+            <li>H.S Code No. Sewing Thread 5401. 10.00</li>
+          </ol>
+        </div>
+
+        <!-- Footer System Note -->
+        <div class="mt-4 pt-2.5 border-t border-slate-300 flex items-center justify-between text-xs text-slate-600">
+          <span class="italic">"This is a system generated PI, so no need sign and seal"</span>
+          <span class="font-semibold">Powered By: EBS365</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // Application State (Starts empty with no default data shown)
+    let currentData = null;
+    let checkedRows = new Set();
+    let markHistory = [];
+
+    // Curated Soft Pastel Color Palette for Grouping Identical Order Numbers
+    const ORDER_COLOR_PALETTE = [
+      { bg: "#fef08a", text: "#713f12", border: "#eab308" }, // Soft Amber / Yellow
+      { bg: "#bae6fd", text: "#0c4a6e", border: "#0284c7" }, // Soft Sky Blue
+      { bg: "#fbcfe8", text: "#831843", border: "#db2777" }, // Soft Rose Pink
+      { bg: "#ddd6fe", text: "#4c1d95", border: "#7c3aed" }, // Soft Lavender Violet
+      { bg: "#fed7aa", text: "#7c2d12", border: "#ea580c" }, // Soft Peach Orange
+      { bg: "#99f6e4", text: "#134e4a", border: "#0d9488" }, // Soft Teal Mint
+      { bg: "#fecdd3", text: "#881337", border: "#e11d48" }, // Soft Coral Red
+      { bg: "#c7d2fe", text: "#312e81", border: "#4f46e5" }  // Soft Indigo
+    ];
+
+    // Helper: Format ISO Date string (e.g., "2026-11-19T00:00:00" -> "19/11/2026")
+    function formatPiDate(dateStr) {
+      if (!dateStr) return "";
+      const cleanDate = String(dateStr).split("T")[0];
+      const parts = cleanDate.split("-");
+      if (parts.length === 3) {
+        return `${parts[2]}/${parts[1]}/${parts[0]}`;
+      }
+      return dateStr;
+    }
+
+    // Helper: Format Amount in Words
+    function formatInWords(rawInword, totalAmount) {
+      if (!rawInword || !rawInword.trim()) {
+        return `USD ${Number(totalAmount || 0).toFixed(2)} Only`;
+      }
+      let cleaned = rawInword.trim();
+      if (cleaned.toUpperCase().startsWith("USD -")) {
+        cleaned = cleaned.replace(/^USD\s*-\s*/i, "");
+        cleaned = cleaned.replace(/\s+only$/i, "");
+        return `${cleaned} Dollars`;
+      }
+      return cleaned;
+    }
+
+    // Helper: Format Unit Price cleanly (e.g., 0.12 -> "0.12000/DZ")
+    function formatUnitPrice(item) {
+      const priceVal = item.price !== undefined && item.price !== null
+        ? Number(item.price)
+        : Number(item.rate || 0);
+      const unitSuffix = item.priceUnit || "";
+      return `${priceVal.toFixed(5)}${unitSuffix}`;
+    }
+
+    // Helper: Escape HTML to prevent XSS when rendering API strings
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // Helper: Copy text reliably to clipboard (supports iframe & standard browsers)
+    function copyTextToClipboard(text) {
+      const textArea = document.createElement("textarea");
+      textArea.value = text;
+      textArea.style.position = "fixed";
+      textArea.style.left = "-9999px";
+      textArea.style.top = "0";
+      document.body.appendChild(textArea);
+      textArea.focus();
+      textArea.select();
+      let copied = false;
+      try {
+        copied = document.execCommand("copy");
+      } catch (err) {
+        copied = false;
+      }
+      document.body.removeChild(textArea);
+
+      if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+    }
+
+    // Helper: Show non-intrusive toast notification
+    let toastTimer = null;
+    function showToast(message, isError = false, showUndo = false) {
+      const banner = document.getElementById("toastBanner");
+      const content = document.getElementById("toastContent");
+      const msgEl = document.getElementById("toastMessage");
+      const undoBtn = document.getElementById("toastUndoBtn");
+
+      msgEl.textContent = message;
+      if (undoBtn) {
+        if (showUndo && markHistory.length > 0) {
+          undoBtn.classList.remove("hidden");
+        } else {
+          undoBtn.classList.add("hidden");
+        }
+      }
+
+      content.className = isError
+        ? "flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl text-xs font-medium text-white bg-red-600 border border-red-500"
+        : "flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl text-xs font-medium text-white bg-slate-800 border border-slate-700";
+
+      banner.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        banner.classList.add("hidden");
+      }, showUndo ? 5000 : 3500);
+    }
+
+    // Save snapshot of checkedRows before any mark change so user can Undo
+    function saveMarkSnapshot() {
+      markHistory.push(new Set(checkedRows));
+      if (markHistory.length > 30) markHistory.shift();
+      updateUndoButtonState();
+    }
+
+    // Update Undo button enabled/disabled state
+    function updateUndoButtonState() {
+      const undoBtn = document.getElementById("undoMarkBtn");
+      if (undoBtn) {
+        undoBtn.disabled = markHistory.length === 0;
+      }
+    }
+
+    // Sync DOM row highlight classes and checkboxes with checkedRows Set
+    function syncRowsWithCheckedSet() {
+      const tbody = document.getElementById("invoiceItemsBody");
+      if (!tbody) return;
+      const rows = tbody.querySelectorAll("tr.pi-row");
+      rows.forEach((rowEl) => {
+        const idx = Number(rowEl.dataset.rowIndex);
+        const cb = rowEl.querySelector(".row-mark-cb");
+        const isChecked = checkedRows.has(idx);
+        if (isChecked) {
+          rowEl.classList.add("row-checked");
+          if (cb) cb.checked = true;
+        } else {
+          rowEl.classList.remove("row-checked");
+          if (cb) cb.checked = false;
+        }
+      });
+      updateMarkCounters(rows.length);
+    }
+
+    // Revert the last mark/unmark action
+    function undoLastMarkAction() {
+      if (markHistory.length === 0) return;
+      checkedRows = markHistory.pop();
+      syncRowsWithCheckedSet();
+      updateUndoButtonState();
+      showToast("Reverted last selection.");
+    }
+
+    // Toggle UI between Empty State and Loaded Invoice View
+    function setViewMode(hasData) {
+      const emptySection = document.getElementById("emptyStateSection");
+      const invoiceWrapper = document.getElementById("invoiceWrapper");
+      const statusBadge = document.getElementById("statusBadgeContainer");
+      const clearMarksBtn = document.getElementById("clearMarksBtn");
+      const undoMarkBtn = document.getElementById("undoMarkBtn");
+      const clearDataBtn = document.getElementById("clearDataBtn");
+      const printPdfBtn = document.getElementById("printPdfBtn");
+
+      if (hasData) {
+        emptySection.classList.add("hidden");
+        invoiceWrapper.classList.remove("hidden");
+        statusBadge.classList.remove("hidden");
+        clearMarksBtn.classList.remove("hidden");
+        undoMarkBtn.classList.remove("hidden");
+        clearDataBtn.classList.remove("hidden");
+        printPdfBtn.classList.remove("hidden");
+      } else {
+        emptySection.classList.remove("hidden");
+        invoiceWrapper.classList.add("hidden");
+        statusBadge.classList.add("hidden");
+        clearMarksBtn.classList.add("hidden");
+        undoMarkBtn.classList.add("hidden");
+        clearDataBtn.classList.add("hidden");
+        printPdfBtn.classList.add("hidden");
+      }
+      updateUndoButtonState();
+    }
+
+    // Update Marked Rows Counter, Master Checkbox, and Right-Side Order Summary Cross-Out State
+    function updateMarkCounters(totalRows) {
+      const badge = document.getElementById("markedCountBadge");
+      if (badge) {
+        badge.textContent = `${checkedRows.size} / ${totalRows}`;
+      }
+
+      const masterCb = document.getElementById("selectAllCheckbox");
+      if (masterCb) {
+        if (totalRows === 0) {
+          masterCb.checked = false;
+          masterCb.indeterminate = false;
+        } else if (checkedRows.size === totalRows) {
+          masterCb.checked = true;
+          masterCb.indeterminate = false;
+        } else if (checkedRows.size > 0) {
+          masterCb.checked = false;
+          masterCb.indeterminate = true;
+        } else {
+          masterCb.checked = false;
+          masterCb.indeterminate = false;
+        }
+      }
+
+      // Cross out Order No cards in the right-side Order Summary when all rows of that Order No are marked
+      const summaryCards = document.querySelectorAll(".order-summary-card");
+      summaryCards.forEach((card) => {
+        const indices = JSON.parse(card.dataset.rowIndices || "[]");
+        const orderTitle = card.querySelector(".summary-order-title");
+        const orderValue = card.querySelector(".summary-order-value");
+        const statusPill = card.querySelector(".summary-status-pill");
+
+        const markedInGroup = indices.filter((idx) => checkedRows.has(idx)).length;
+        const isAllMarked = indices.length > 0 && markedInGroup === indices.length;
+
+        if (isAllMarked) {
+          card.classList.add("bg-emerald-50", "border-emerald-400");
+          card.classList.remove("bg-white", "border-slate-200");
+          if (orderTitle) orderTitle.classList.add("line-through", "text-emerald-800");
+          if (orderValue) orderValue.classList.add("line-through", "text-emerald-700");
+          if (statusPill) {
+            statusPill.textContent = "Completed";
+            statusPill.className = "summary-status-pill text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-600 text-white";
+          }
+        } else {
+          card.classList.remove("bg-emerald-50", "border-emerald-400");
+          card.classList.add("bg-white", "border-slate-200");
+          if (orderTitle) orderTitle.classList.remove("line-through", "text-emerald-800");
+          if (orderValue) orderValue.classList.remove("line-through", "text-emerald-700");
+          if (statusPill) {
+            statusPill.textContent = `${markedInGroup}/${indices.length} marked`;
+            statusPill.className = "summary-status-pill text-xs font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600";
+          }
+        }
+      });
+    }
+
+    // Build Right-Side Order Summary Panel
+    function renderOrderSummary(items, orderColorMap) {
+      const listEl = document.getElementById("orderSummaryList");
+      const badgeEl = document.getElementById("totalOrderGroupsBadge");
+      const totalRowsEl = document.getElementById("summaryTotalRowsCount");
+      const grandTotalEl = document.getElementById("summaryGrandTotalValue");
+
+      if (!listEl) return;
+      listEl.innerHTML = "";
+
+      const groupsMap = new Map();
+      let grandTotal = 0;
+
+      items.forEach((item, index) => {
+        const rawOrder = (item.workOrderNo || "").trim();
+        const orderKey = rawOrder || "Unassigned Order";
+        const val = Number(item.totalValue || 0);
+        grandTotal += val;
+
+        if (!groupsMap.has(orderKey)) {
+          groupsMap.set(orderKey, {
+            workOrderNo: orderKey,
+            rawOrder: rawOrder,
+            rowIndices: [],
+            totalValue: 0
+          });
+        }
+        const entry = groupsMap.get(orderKey);
+        entry.rowIndices.push(index);
+        entry.totalValue += val;
+      });
+
+      const groups = Array.from(groupsMap.values());
+      if (badgeEl) badgeEl.textContent = `${groups.length} Order${groups.length === 1 ? "" : "s"}`;
+      if (totalRowsEl) totalRowsEl.textContent = items.length;
+      if (grandTotalEl) grandTotalEl.textContent = grandTotal.toFixed(2);
+
+      groups.forEach((group) => {
+        const colorObj = group.rawOrder ? orderColorMap.get(group.rawOrder) : null;
+        const swatchBg = colorObj ? colorObj.bg : "#e2e8f0";
+        const swatchBorder = colorObj ? colorObj.border : "#94a3b8";
+
+        const card = document.createElement("div");
+        card.className = "order-summary-card bg-white border border-slate-200 rounded-lg p-2.5 shadow-sm transition cursor-pointer hover:border-slate-400";
+        card.dataset.rowIndices = JSON.stringify(group.rowIndices);
+        card.title = "Click to toggle marking all rows for this Order No";
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-3.5 h-3.5 rounded-sm shrink-0 border" style="background-color: ${swatchBg}; border-color: ${swatchBorder};"></span>
+              <span class="summary-order-title text-sm font-bold text-slate-900 truncate">${escapeHtml(group.workOrderNo)}</span>
+            </div>
+            <span class="summary-order-value text-sm font-extrabold text-slate-900 shrink-0">$${group.totalValue.toFixed(2)}</span>
+          </div>
+          <div class="mt-1.5 flex items-center justify-between text-xs text-slate-500">
+            <span><strong class="text-slate-700">${group.rowIndices.length}</strong> ${group.rowIndices.length === 1 ? "Row" : "Rows"}</span>
+            <span class="summary-status-pill text-xs font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">0/${group.rowIndices.length} marked</span>
+          </div>
+        `;
+
+        // Clicking an Order Summary card toggles marking/unmarking all rows of that Order No
+        card.addEventListener("click", () => {
+          saveMarkSnapshot();
+          const indices = JSON.parse(card.dataset.rowIndices || "[]");
+          const allMarked = indices.length > 0 && indices.every((i) => checkedRows.has(i));
+          const tbody = document.getElementById("invoiceItemsBody");
+
+          indices.forEach((idx) => {
+            const rowEl = tbody.querySelector(`tr.pi-row[data-row-index="${idx}"]`);
+            const cb = rowEl ? rowEl.querySelector(".row-mark-cb") : null;
+            if (allMarked) {
+              checkedRows.delete(idx);
+              if (rowEl) rowEl.classList.remove("row-checked");
+              if (cb) cb.checked = false;
+            } else {
+              checkedRows.add(idx);
+              if (rowEl) rowEl.classList.add("row-checked");
+              if (cb) cb.checked = true;
+            }
+          });
+
+          updateMarkCounters(items.length);
+          if (!allMarked && indices.length > 1) {
+            showToast(`Marked all ${indices.length} rows for ${group.workOrderNo}.`, false, true);
+          }
+        });
+
+        listEl.appendChild(card);
+      });
+    }
+
+    // Core Renderer: Maps API JSON payload into the Proforma Invoice DOM
+    function renderInvoice(apiPayload) {
+      const report = apiPayload?.porformainvoiceReport || apiPayload;
+      if (!report || !Array.isArray(report.proformaInvoiceDetails)) {
+        throw new Error("Invalid API data structure: missing 'porformainvoiceReport.proformaInvoiceDetails'.");
+      }
+
+      // Header & Metadata Population
+      const piNo = (report.customerPINo || "").trim();
+      document.getElementById("topSubPiNo").textContent = piNo;
+      document.getElementById("metaPiNo").textContent = piNo;
+      document.getElementById("metaPiDate").textContent = formatPiDate(report.customerPIDate);
+      document.getElementById("metaCsName").textContent = (report.csName || "").trim();
+      document.getElementById("metaBuyerName").textContent = (report.buyerName || "").trim();
+
+      if (report.companyTinNo) {
+        document.getElementById("companyTin").textContent = report.companyTinNo.trim();
+      }
+      if (report.binNo) {
+        document.getElementById("companyBin").textContent = report.binNo.trim();
+      }
+
+      // Customer & Delivery Address
+      document.getElementById("invoiceToName").textContent = (report.customerName || "").trim();
+      document.getElementById("invoiceToAddress").textContent = (report.invoiceAddress || report.customerAddress || "").trim();
+      document.getElementById("deliveryAddressText").textContent = (report.deliveryAddress || report.customerAddress || "").trim();
+
+      // Build deterministic color map for identical Order Numbers (workOrderNo)
+      const items = report.proformaInvoiceDetails;
+      const orderColorMap = new Map();
+      let colorCursor = 0;
+
+      items.forEach((item) => {
+        const orderKey = (item.workOrderNo || "").trim();
+        if (orderKey && !orderColorMap.has(orderKey)) {
+          orderColorMap.set(orderKey, ORDER_COLOR_PALETTE[colorCursor % ORDER_COLOR_PALETTE.length]);
+          colorCursor++;
+        }
+      });
+
+      // Render Right-Side Order Summary
+      renderOrderSummary(items, orderColorMap);
+
+      // Render Table Body Rows
+      const tbody = document.getElementById("invoiceItemsBody");
+      tbody.innerHTML = "";
+
+      let totalQtySum = 0;
+      let totalValueSum = 0;
+
+      items.forEach((item, index) => {
+        const qty = Number(item.quantity || 0);
+        const totalVal = Number(item.totalValue || 0);
+        totalQtySum += qty;
+        totalValueSum += totalVal;
+
+        const isChecked = checkedRows.has(index);
+        const tr = document.createElement("tr");
+        tr.className = `pi-row cursor-pointer ${isChecked ? "row-checked" : ""}`;
+        tr.dataset.rowIndex = index;
+
+        const itemDesc = item.mapSampleName || item.sampleName || item.keyEntry9 || "";
+        const orderDetailsPo = item.customerPONo || item.keyEntry1 || "";
+        const styleVal = item.styles || item.keyEntry1 || "";
+        const colorVal = item.color || item.keyEntry2 || "";
+        const poNoVal = item.keyEntry3 || "";
+        const unitLabel = item.unit || "";
+        const qtyUnitFormatted = `${qty} ${unitLabel}`.trim();
+        const qtyYdsMtrPc = item.quantityYM || "";
+        const netWeight = item.weight !== undefined && item.weight !== null ? item.weight : 0;
+        const grossWeight = item.grossWeight !== undefined && item.grossWeight !== null ? Number(item.grossWeight).toFixed(2) : "0.00";
+        const unitPriceFormatted = formatUnitPrice(item);
+        const workOrder = (item.workOrderNo || "").trim();
+        tr.dataset.workOrder = workOrder;
+
+        // Same Order No Highlight Color
+        const orderStyleObj = workOrder ? orderColorMap.get(workOrder) : null;
+        const orderCellInlineStyle = orderStyleObj
+          ? `background-color: ${orderStyleObj.bg}; color: ${orderStyleObj.text};`
+          : "";
+
+        tr.innerHTML = `
+          <td class="text-center font-semibold">${index + 1}</td>
+          <td class="order-no-cell font-bold whitespace-nowrap" style="${orderCellInlineStyle}">
+            <div class="flex items-center justify-between gap-1.5">
+              <span>${escapeHtml(workOrder)}</span>
+              ${workOrder ? `
+                <button type="button" class="copy-order-btn no-print" data-copy-order="${escapeHtml(workOrder)}" title="Copy Order No: ${escapeHtml(workOrder)}">
+                  <svg class="copy-icon w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                  </svg>
+                  <svg class="check-icon hidden w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+                  </svg>
+                </button>
+              ` : ""}
+            </div>
+          </td>
+          <td class="text-center">
+            <input type="checkbox" class="mark-checkbox row-mark-cb" ${isChecked ? "checked" : ""} aria-label="Mark row ${index + 1}" />
+          </td>
+          <td class="font-medium">${escapeHtml(itemDesc)}</td>
+          <td class="text-center">${escapeHtml(orderDetailsPo)}</td>
+          <td class="text-center">${escapeHtml(styleVal)}</td>
+          <td class="text-center">${escapeHtml(colorVal)}</td>
+          <td class="text-center">${escapeHtml(poNoVal)}</td>
+          <td class="text-right whitespace-nowrap">${escapeHtml(qtyUnitFormatted)}</td>
+          <td class="text-center">${escapeHtml(qtyYdsMtrPc)}</td>
+          <td class="text-right">${escapeHtml(netWeight)}</td>
+          <td class="text-right">${escapeHtml(grossWeight)}</td>
+          <td class="text-right whitespace-nowrap">${escapeHtml(unitPriceFormatted)}</td>
+          <td class="text-right font-semibold">${totalVal.toFixed(2)}</td>
+        `;
+
+        // Copy Order No Button Click Handler
+        const copyBtn = tr.querySelector(".copy-order-btn");
+        if (copyBtn) {
+          copyBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const orderText = copyBtn.dataset.copyOrder;
+            copyTextToClipboard(orderText);
+
+            const copyIcon = copyBtn.querySelector(".copy-icon");
+            const checkIcon = copyBtn.querySelector(".check-icon");
+            copyBtn.classList.add("copied");
+            if (copyIcon) copyIcon.classList.add("hidden");
+            if (checkIcon) checkIcon.classList.remove("hidden");
+
+            showToast(`Copied Order No: ${orderText}`);
+
+            setTimeout(() => {
+              copyBtn.classList.remove("copied");
+              if (copyIcon) copyIcon.classList.remove("hidden");
+              if (checkIcon) checkIcon.classList.add("hidden");
+            }, 1400);
+          });
+        }
+
+        // Toggle check/uncheck on checkbox change:
+        // - Checking selects all rows sharing the same non-empty Order No (workOrderNo)
+        // - Unchecking unchecks only that individual row
+        const checkbox = tr.querySelector(".row-mark-cb");
+        checkbox.addEventListener("change", (e) => {
+          saveMarkSnapshot();
+          if (e.target.checked) {
+            let newlyMarkedCount = 0;
+            if (workOrder) {
+              tbody.querySelectorAll("tr.pi-row").forEach((rowEl) => {
+                if (rowEl.dataset.workOrder === workOrder) {
+                  const rowIdx = Number(rowEl.dataset.rowIndex);
+                  if (!checkedRows.has(rowIdx)) newlyMarkedCount++;
+                  checkedRows.add(rowIdx);
+                  rowEl.classList.add("row-checked");
+                  const rowCb = rowEl.querySelector(".row-mark-cb");
+                  if (rowCb) rowCb.checked = true;
+                }
+              });
+            } else {
+              checkedRows.add(index);
+              tr.classList.add("row-checked");
+              newlyMarkedCount = 1;
+            }
+            if (newlyMarkedCount > 1) {
+              showToast(`Marked ${newlyMarkedCount} rows for ${workOrder}.`, false, true);
+            }
+          } else {
+            checkedRows.delete(index);
+            tr.classList.remove("row-checked");
+          }
+          updateMarkCounters(items.length);
+        });
+
+        // Allow clicking anywhere on the row (except inputs/buttons) to toggle mark
+        tr.addEventListener("click", (e) => {
+          if (e.target.closest("input, button")) return;
+          checkbox.checked = !checkbox.checked;
+          checkbox.dispatchEvent(new Event("change"));
+        });
+
+        tbody.appendChild(tr);
+      });
+
+      // Update Grand Total Row
+      const totalQtyEl = document.getElementById("grandTotalQty");
+      if (totalQtyEl) totalQtyEl.textContent = totalQtySum;
+
+      const grandTotalVal = report.total !== undefined && report.total !== null && report.total !== ""
+        ? Number(report.total)
+        : totalValueSum;
+      const grandTotalEl = document.getElementById("grandTotalValue");
+      if (grandTotalEl) grandTotalEl.textContent = grandTotalVal.toFixed(2);
+
+      // Update Amount in Words & Remarks
+      const inWordEl = document.getElementById("piInWord");
+      if (inWordEl) inWordEl.textContent = formatInWords(report.inword, grandTotalVal);
+
+      const remarksEl = document.getElementById("piRemarks");
+      if (remarksEl) remarksEl.textContent = (report.remarks || "").trim();
+
+      // Update Bank Details in Terms & Conditions
+      const bankParts = [
+        report.bankName ? `${report.bankName}.` : "",
+        report.branchAddress || ""
+      ].filter(Boolean);
+      const bankEl = document.getElementById("piBankDetails");
+      if (bankEl && bankParts.length > 0) bankEl.textContent = bankParts.join(" ");
+
+      const swiftEl = document.getElementById("piSwiftCode");
+      if (swiftEl && report.swiftCode) swiftEl.textContent = report.swiftCode;
+
+      updateMarkCounters(items.length);
+      setViewMode(true);
+    }
+
+    // Parse & Validate API JSON
+    function parseApiJson(rawText) {
+      const parsed = JSON.parse(rawText);
+      if (parsed && parsed.porformainvoiceReport) {
+        return parsed;
+      }
+      if (parsed && parsed.proformaInvoiceReport) {
+        return { porformainvoiceReport: parsed.proformaInvoiceReport };
+      }
+      if (parsed && Array.isArray(parsed.proformaInvoiceDetails)) {
+        return { porformainvoiceReport: parsed };
+      }
+      throw new Error("Invalid format: Could not find 'porformainvoiceReport' or 'proformaInvoiceDetails' in the JSON.");
+    }
+
+    // Load and render from JSON string
+    function loadFromJsonString(rawText) {
+      try {
+        const parsed = parseApiJson(rawText);
+        checkedRows.clear();
+        markHistory = [];
+        renderInvoice(parsed);
+        currentData = parsed;
+        document.getElementById("jsonTextarea").value = JSON.stringify(parsed, null, 2);
+        return true;
+      } catch (err) {
+        showToast(err.message || "Invalid JSON syntax.", true);
+        return false;
+      }
+    }
+
+    // Initialize Interactive Event Listeners
+    document.addEventListener("DOMContentLoaded", () => {
+      const selectAllCheckbox = document.getElementById("selectAllCheckbox");
+      const jsonModal = document.getElementById("jsonModal");
+      const jsonTextarea = document.getElementById("jsonTextarea");
+      const modalErrorBox = document.getElementById("modalErrorBox");
+      const inlineTextarea = document.getElementById("inlineJsonTextarea");
+      const inlineErrorBox = document.getElementById("inlineErrorBox");
+
+      // Master Select / Unselect All Checkbox
+      selectAllCheckbox.addEventListener("change", (e) => {
+        saveMarkSnapshot();
+        const tbody = document.getElementById("invoiceItemsBody");
+        const rows = tbody.querySelectorAll("tr.pi-row");
+        checkedRows.clear();
+
+        rows.forEach((rowEl, idx) => {
+          const cb = rowEl.querySelector(".row-mark-cb");
+          if (e.target.checked) {
+            checkedRows.add(idx);
+            rowEl.classList.add("row-checked");
+            if (cb) cb.checked = true;
+          } else {
+            rowEl.classList.remove("row-checked");
+            if (cb) cb.checked = false;
+          }
+        });
+
+        updateMarkCounters(rows.length);
+        if (e.target.checked && rows.length > 0) {
+          showToast(`Marked all ${rows.length} rows.`, false, true);
+        }
+      });
+
+      // Undo Button & Toast Undo Button & Ctrl+Z Shortcut
+      document.getElementById("undoMarkBtn").addEventListener("click", undoLastMarkAction);
+      document.getElementById("toastUndoBtn").addEventListener("click", undoLastMarkAction);
+      document.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.target.matches("textarea, input")) {
+          e.preventDefault();
+          undoLastMarkAction();
+        }
+      });
+
+      // Inline Empty State Render Button
+      document.getElementById("inlineRenderBtn").addEventListener("click", () => {
+        const raw = inlineTextarea.value.trim();
+        if (!raw) {
+          inlineErrorBox.textContent = "Please paste your API JSON response first.";
+          inlineErrorBox.classList.remove("hidden");
+          return;
+        }
+        try {
+          const parsed = parseApiJson(raw);
+          checkedRows.clear();
+          markHistory = [];
+          renderInvoice(parsed);
+          currentData = parsed;
+          jsonTextarea.value = JSON.stringify(parsed, null, 2);
+          inlineErrorBox.classList.add("hidden");
+          showToast("Proforma Invoice generated successfully.");
+        } catch (err) {
+          inlineErrorBox.textContent = err.message || "Invalid JSON format.";
+          inlineErrorBox.classList.remove("hidden");
+        }
+      });
+
+      // Inline Clear Textarea Button
+      document.getElementById("inlineClearTextBtn").addEventListener("click", () => {
+        inlineTextarea.value = "";
+        inlineErrorBox.classList.add("hidden");
+      });
+
+      // File Upload Handler (Both Top Bar and Empty State Dropzone)
+      function handleFileUpload(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const success = loadFromJsonString(event.target.result);
+          if (success) {
+            showToast(`Loaded "${file.name}" successfully.`);
+          }
+        };
+        reader.onerror = () => {
+          showToast("Failed to read uploaded file.", true);
+        };
+        reader.readAsText(file);
+      }
+
+      document.getElementById("jsonFileInput").addEventListener("change", (e) => {
+        handleFileUpload(e.target.files[0]);
+        e.target.value = "";
+      });
+
+      document.getElementById("emptyFileInput").addEventListener("change", (e) => {
+        handleFileUpload(e.target.files[0]);
+        e.target.value = "";
+      });
+
+      // Open Paste JSON Modal
+      document.getElementById("openJsonModalBtn").addEventListener("click", () => {
+        modalErrorBox.classList.add("hidden");
+        if (currentData) {
+          jsonTextarea.value = JSON.stringify(currentData, null, 2);
+        }
+        jsonModal.classList.remove("hidden");
+      });
+
+      // Close Paste JSON Modal
+      const closeModal = () => jsonModal.classList.add("hidden");
+      document.getElementById("closeJsonModalBtn").addEventListener("click", closeModal);
+      document.getElementById("cancelJsonModalBtn").addEventListener("click", closeModal);
+      jsonModal.addEventListener("click", (e) => {
+        if (e.target === jsonModal) closeModal();
+      });
+
+      // Apply JSON from Modal
+      document.getElementById("applyJsonBtn").addEventListener("click", () => {
+        const raw = jsonTextarea.value.trim();
+        if (!raw) {
+          modalErrorBox.textContent = "Please paste valid JSON before applying.";
+          modalErrorBox.classList.remove("hidden");
+          return;
+        }
+        try {
+          const parsed = parseApiJson(raw);
+          checkedRows.clear();
+          markHistory = [];
+          renderInvoice(parsed);
+          currentData = parsed;
+          modalErrorBox.classList.add("hidden");
+          closeModal();
+          showToast("Proforma Invoice updated from API data.");
+        } catch (err) {
+          modalErrorBox.textContent = err.message || "Invalid JSON format.";
+          modalErrorBox.classList.remove("hidden");
+        }
+      });
+
+      // Clear All Marks Button
+      document.getElementById("clearMarksBtn").addEventListener("click", () => {
+        if (checkedRows.size === 0) return;
+        saveMarkSnapshot();
+        checkedRows.clear();
+        syncRowsWithCheckedSet();
+        showToast("All row marks cleared.", false, true);
+      });
+
+      // Clear Data / Reset to Empty State Button
+      document.getElementById("clearDataBtn").addEventListener("click", () => {
+        currentData = null;
+        checkedRows.clear();
+        markHistory = [];
+        document.getElementById("invoiceItemsBody").innerHTML = "";
+        inlineTextarea.value = "";
+        jsonTextarea.value = "";
+        inlineErrorBox.classList.add("hidden");
+        setViewMode(false);
+        showToast("Cleared invoice data.");
+      });
+
+      // Print / Save PDF Button
+      document.getElementById("printPdfBtn").addEventListener("click", () => {
+        window.print();
+      });
+    });
+  </script>
+</body>
+</html>
